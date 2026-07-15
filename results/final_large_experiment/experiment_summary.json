@@ -1,0 +1,31 @@
+{
+  "timestamp": "2026-07-01T21:02:17.578930Z",
+  "profile": "medium",
+  "seed": 42,
+  "n_benign": 500,
+  "n_malicious": 500,
+  "max_public_per_source": 1500,
+  "public_csv_exists": true,
+  "conditions": {
+    "synthetic_only": {
+      "status": "ok",
+      "failed_steps": []
+    },
+    "public_only": {
+      "status": "ok",
+      "failed_steps": []
+    },
+    "hybrid_synthetic_public": {
+      "status": "ok",
+      "failed_steps": []
+    },
+    "synthetic_to_public_generalization": {
+      "status": "ok",
+      "failed_steps": []
+    },
+    "public_to_synthetic_generalization": {
+      "status": "ok",
+      "failed_steps": []
+    }
+  }
+}

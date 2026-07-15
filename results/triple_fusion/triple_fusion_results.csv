@@ -1,0 +1,6 @@
+layer,n_features,classifier,f1,precision,recall,roc_auc,cv_f1_mean,cv_f1_std
+app,9,random_forest,0.9616,0.9532,0.9701,0.9974,,
+transport,25,random_forest,0.8779,0.8413,0.9179,0.9788,,
+pcap,22,hist_gradient_boosting,0.5435,0.4628,0.6582,0.6976,,
+dual,34,random_forest,0.9511,0.9306,0.9725,0.9965,,
+triple,56,hist_gradient_boosting,0.9518,0.9148,0.992,0.9966,,

@@ -1,0 +1,3 @@
+source_name,file_path,detected_text_column,detected_label_column,detected_id_column,detected_category_column,schema_confidence,schema_warning
+deepset_prompt_injections,C:\Users\ariel\Desktop\new ws project\data\external\deepset_prompt_injections.csv,text,label,,,high,
+livepi_or_indirect_agent_prompt_injection,C:\Users\ariel\Desktop\new ws project\data\external\indirect_prompt_injection.csv,context,label,,source,high,"Registry text_column 'content' not found in data. Available: ['context', 'user_intent', 'label', 'source'] | No standard text column found. Using 'context' (longest avg string)."

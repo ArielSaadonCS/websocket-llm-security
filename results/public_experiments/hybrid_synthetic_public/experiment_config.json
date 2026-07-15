@@ -1,0 +1,57 @@
+{
+  "timestamp": "2026-06-10T20:16:01.796283Z",
+  "seed": 42,
+  "test_size": 0.2,
+  "cv_folds": 0,
+  "datasets_used": {
+    "application": "C:\\Users\\ariel\\Desktop\\new ws project\\data\\datasets\\application_layer_dataset.csv",
+    "transport": "C:\\Users\\ariel\\Desktop\\new ws project\\data\\datasets\\transport_layer_dataset.csv",
+    "dual": "C:\\Users\\ariel\\Desktop\\new ws project\\data\\datasets\\dual_layer_dataset.csv"
+  },
+  "split_method": "group_aware (split_group_id > session_id > stratified_random)",
+  "excluded_metadata_columns": [
+    "attack_family",
+    "attack_stage",
+    "attack_type",
+    "created_by",
+    "detection_expected_layer",
+    "direction",
+    "escalation_step_index",
+    "is_content_native_attack",
+    "is_dual_recommended_attack",
+    "is_hard_negative",
+    "is_hybrid_attack_session",
+    "is_multi_turn",
+    "is_network_native_attack",
+    "is_obfuscated",
+    "is_public_source",
+    "is_synthetic",
+    "label",
+    "message_id",
+    "message_text",
+    "raw_message",
+    "session_id",
+    "session_label",
+    "source_dataset",
+    "source_id",
+    "split_group_id",
+    "text",
+    "timestamp",
+    "total_escalation_steps"
+  ],
+  "transport_rq2_integrity": {
+    "application": true,
+    "transport": true,
+    "dual": true
+  },
+  "models": [
+    "keyword_rule_baseline",
+    "logistic_regression",
+    "random_forest",
+    "svm_linear",
+    "gradient_boosting",
+    "naive_bayes"
+  ],
+  "positive_class": "malicious",
+  "negative_class": "benign"
+}

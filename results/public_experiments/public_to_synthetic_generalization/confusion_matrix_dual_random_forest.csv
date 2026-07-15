@@ -1,0 +1,3 @@
+actual,predicted_benign,predicted_malicious
+actual_benign,23709,767
+actual_malicious,1026,4157

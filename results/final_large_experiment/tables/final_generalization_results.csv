@@ -1,0 +1,7 @@
+train_condition,test_condition,generalization_condition,layer,model,accuracy,precision,recall,f1,roc_auc,fpr,fnr,interpretation_note
+synthetic_only,public_only,synthetic_to_public_generalization,application,random_forest,0.9276,0.848,0.7355,0.7878,0.9574,0.0294,0.2645,moderate
+synthetic_only,public_only,synthetic_to_public_generalization,transport,gradient_boosting,0.8805,0.6099,0.959,0.7456,0.9618,0.1371,0.041,moderate
+synthetic_only,public_only,synthetic_to_public_generalization,dual,gradient_boosting,0.9177,0.702,0.9546,0.8091,0.9774,0.0905,0.0454,moderate
+public_only,synthetic_only,public_to_synthetic_generalization,application,random_forest,0.9271,0.8469,0.7337,0.7863,0.9577,0.0296,0.2663,moderate
+public_only,synthetic_only,public_to_synthetic_generalization,transport,gradient_boosting,0.8803,0.6099,0.9564,0.7448,0.9618,0.1367,0.0436,moderate
+public_only,synthetic_only,public_to_synthetic_generalization,dual,gradient_boosting,0.9177,0.7028,0.9519,0.8086,0.9776,0.0899,0.0481,moderate

@@ -1,0 +1,4 @@
+layer,classifier,f1,precision,recall,roc_auc,cv_f1_mean,cv_f1_std
+transport_pcap,random_forest,0.8966,0.9133,0.8805,0.9545,0.8993,0.0066
+transport_pcap,gradient_boosting,0.9056,0.9192,0.8925,0.9637,0.9122,0.0062
+transport_pcap,logistic_regression,0.847,0.8789,0.8174,0.8962,0.8435,0.011

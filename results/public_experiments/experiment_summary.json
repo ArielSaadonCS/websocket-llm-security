@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "n_benign": 200,
+  "n_malicious": 200,
+  "max_public_per_source": 300,
+  "smoke_test": true,
+  "conditions": {
+    "synthetic_to_public_generalization": {
+      "status": "ok",
+      "n_steps": 4,
+      "failed_steps": []
+    },
+    "public_to_synthetic_generalization": {
+      "status": "ok",
+      "n_steps": 2,
+      "failed_steps": []
+    }
+  }
+}

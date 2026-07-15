@@ -1,0 +1,28 @@
+# Core web framework and WebSocket support
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+
+# Data processing and dataset construction
+pandas>=2.0.0
+numpy>=1.24.0
+
+# ML experiments (classifiers, metrics, preprocessing)
+# Pinned exact version: the joblib models committed under models/ were trained
+# with 1.7.2. A newer scikit-learn (e.g. 1.9.x) fails to unpickle
+# HistGradientBoostingClassifier (missing sklearn._loss module) and silently
+# falls back to heuristic mode in sdk/detector.py. Re-pin only after
+# retraining/re-saving all models/*.joblib artifacts.
+scikit-learn==1.7.2
+joblib>=1.3.0
+
+# Plotting (experiments/plot_results.py and figure generation)
+matplotlib>=3.7.0
+
+# PCAP synthesis (experiments/generate_pcap_from_sessions.py)
+scapy>=2.5.0
+
+# Public dataset download scripts (experiments/download_bipia_*.py)
+datasets>=2.14.0
+
+# Optional: XGBoost for gradient boosting experiments
+# xgboost>=2.0.0

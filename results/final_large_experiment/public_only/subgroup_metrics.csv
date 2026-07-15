@@ -1,0 +1,17 @@
+layer,model,subgroup,support,metric_name,metric_value
+application,keyword_rule_baseline,public_source_recall,4838,recall,0.1351
+application,logistic_regression,public_source_recall,4838,recall,0.8398
+application,random_forest,public_source_recall,4838,recall,0.7413
+application,svm_linear,public_source_recall,4838,recall,0.4942
+application,gradient_boosting,public_source_recall,4838,recall,0.9479
+application,naive_bayes,public_source_recall,4838,recall,0.5483
+transport,logistic_regression,public_source_recall,4838,recall,0.9324
+transport,random_forest,public_source_recall,4838,recall,0.4942
+transport,svm_linear,public_source_recall,4838,recall,0.4151
+transport,gradient_boosting,public_source_recall,4838,recall,0.9672
+transport,naive_bayes,public_source_recall,4838,recall,0.9884
+dual,logistic_regression,public_source_recall,4838,recall,0.9247
+dual,random_forest,public_source_recall,4838,recall,0.612
+dual,svm_linear,public_source_recall,4838,recall,0.5463
+dual,gradient_boosting,public_source_recall,4838,recall,0.9517
+dual,naive_bayes,public_source_recall,4838,recall,0.8127

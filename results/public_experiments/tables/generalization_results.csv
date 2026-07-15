@@ -1,0 +1,7 @@
+condition,train_source,test_source,layer,model,f1,precision,recall,interpretation
+synthetic_to_public_generalization,synthetic,public,application,random_forest,0.8348,0.8615,0.8097,moderate_generalization
+synthetic_to_public_generalization,synthetic,public,transport,gradient_boosting,0.7542,0.6244,0.9523,moderate_generalization
+synthetic_to_public_generalization,synthetic,public,dual,random_forest,0.8398,0.8577,0.8227,moderate_generalization
+public_to_synthetic_generalization,public,synthetic,application,random_forest,0.8274,0.85,0.8059,moderate_generalization
+public_to_synthetic_generalization,public,synthetic,transport,gradient_boosting,0.7492,0.6194,0.9477,moderate_generalization
+public_to_synthetic_generalization,public,synthetic,dual,gradient_boosting,0.8333,0.7388,0.9556,moderate_generalization

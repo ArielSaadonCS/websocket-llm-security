@@ -1,0 +1,194 @@
+{
+  "n_messages_total": 93796,
+  "n_sessions_total": 28171,
+  "train_size": 75036,
+  "test_size": 18760,
+  "n_features": {
+    "app": 9,
+    "transport": 25,
+    "pcap": 22,
+    "dual": 34,
+    "triple": 56
+  },
+  "layer_best": {
+    "app": {
+      "name": "random_forest",
+      "f1": 0.9616,
+      "precision": 0.9532,
+      "recall": 0.9701,
+      "roc_auc": 0.9974,
+      "cv_f1_mean": null,
+      "cv_f1_std": null
+    },
+    "transport": {
+      "name": "random_forest",
+      "f1": 0.8779,
+      "precision": 0.8413,
+      "recall": 0.9179,
+      "roc_auc": 0.9788,
+      "cv_f1_mean": null,
+      "cv_f1_std": null
+    },
+    "pcap": {
+      "name": "hist_gradient_boosting",
+      "f1": 0.5435,
+      "precision": 0.4628,
+      "recall": 0.6582,
+      "roc_auc": 0.6976,
+      "cv_f1_mean": null,
+      "cv_f1_std": null
+    },
+    "dual": {
+      "name": "random_forest",
+      "f1": 0.9511,
+      "precision": 0.9306,
+      "recall": 0.9725,
+      "roc_auc": 0.9965,
+      "cv_f1_mean": null,
+      "cv_f1_std": null
+    },
+    "triple": {
+      "name": "hist_gradient_boosting",
+      "f1": 0.9518,
+      "precision": 0.9148,
+      "recall": 0.992,
+      "roc_auc": 0.9966,
+      "cv_f1_mean": null,
+      "cv_f1_std": null
+    }
+  },
+  "layer_all": {
+    "app": {
+      "random_forest": {
+        "f1": 0.9616,
+        "precision": 0.9532,
+        "recall": 0.9701,
+        "roc_auc": 0.9974,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "hist_gradient_boosting": {
+        "f1": 0.9381,
+        "precision": 0.907,
+        "recall": 0.9714,
+        "roc_auc": 0.9929,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "logistic_regression": {
+        "f1": 0.6617,
+        "precision": 0.8132,
+        "recall": 0.5578,
+        "roc_auc": 0.7778,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      }
+    },
+    "transport": {
+      "random_forest": {
+        "f1": 0.8779,
+        "precision": 0.8413,
+        "recall": 0.9179,
+        "roc_auc": 0.9788,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "hist_gradient_boosting": {
+        "f1": 0.8757,
+        "precision": 0.8051,
+        "recall": 0.9599,
+        "roc_auc": 0.9794,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "logistic_regression": {
+        "f1": 0.6973,
+        "precision": 0.5856,
+        "recall": 0.8617,
+        "roc_auc": 0.8266,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      }
+    },
+    "pcap": {
+      "random_forest": {
+        "f1": 0.1808,
+        "precision": 0.1749,
+        "recall": 0.187,
+        "roc_auc": 0.3933,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "hist_gradient_boosting": {
+        "f1": 0.5435,
+        "precision": 0.4628,
+        "recall": 0.6582,
+        "roc_auc": 0.6976,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "logistic_regression": {
+        "f1": 0.5035,
+        "precision": 0.4127,
+        "recall": 0.6456,
+        "roc_auc": 0.6615,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      }
+    },
+    "dual": {
+      "random_forest": {
+        "f1": 0.9511,
+        "precision": 0.9306,
+        "recall": 0.9725,
+        "roc_auc": 0.9965,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "hist_gradient_boosting": {
+        "f1": 0.944,
+        "precision": 0.9038,
+        "recall": 0.9881,
+        "roc_auc": 0.9948,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "logistic_regression": {
+        "f1": 0.6634,
+        "precision": 0.5652,
+        "recall": 0.8028,
+        "roc_auc": 0.8367,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      }
+    },
+    "triple": {
+      "random_forest": {
+        "f1": 0.9503,
+        "precision": 0.9347,
+        "recall": 0.9665,
+        "roc_auc": 0.9959,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "hist_gradient_boosting": {
+        "f1": 0.9518,
+        "precision": 0.9148,
+        "recall": 0.992,
+        "roc_auc": 0.9966,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      },
+      "logistic_regression": {
+        "f1": 0.6901,
+        "precision": 0.6144,
+        "recall": 0.7871,
+        "roc_auc": 0.8647,
+        "cv_f1_mean": null,
+        "cv_f1_std": null
+      }
+    }
+  },
+  "triple_vs_dual_f1_delta": 0.0007,
+  "feature_importances_triple": {}
+}

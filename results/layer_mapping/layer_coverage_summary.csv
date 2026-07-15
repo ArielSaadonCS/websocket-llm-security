@@ -1,0 +1,4 @@
+layer,model,number_of_attack_families_detected,average_recall_across_attack_families,strong_attack_families,weak_attack_families,notes
+content,gradient_boosting,18,0.9739,connection_abuse; data_exfiltration; direct_prompt_injection; dos_flooding; hidden_instruction_extraction,,Total families with support: 18. Strong (>=0.75 recall): 17. Weak (<0.40 recall): 0.
+network,gradient_boosting,17,0.8488,connection_abuse; direct_prompt_injection; dos_flooding; indirect_prompt_injection; message_burst,,Total families with support: 18. Strong (>=0.75 recall): 13. Weak (<0.40 recall): 0.
+dual,gradient_boosting,18,0.9883,connection_abuse; data_exfiltration; direct_prompt_injection; dos_flooding; hidden_instruction_extraction,,Total families with support: 18. Strong (>=0.75 recall): 18. Weak (<0.40 recall): 0.

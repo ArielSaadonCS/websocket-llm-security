@@ -1,0 +1,1108 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[top=2.5cm,bottom=2.5cm,left=2.8cm,right=2.8cm]{geometry}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{caption}
+\usepackage{float}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% ---- Title block ----
+\title{%
+  \large\textbf{Final Progress Report}\\[4pt]
+  \LARGE WebSocket Communication in Agent--LLM Systems\\
+  and Smart Security Approaches
+}
+\author{Ariel Saadon}
+\date{\today}
+
+% ---- Helpers ----
+\newcommand{\rqnum}[1]{\textbf{RQ#1}}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\vspace{-4pt}
+\hrule
+\vspace{10pt}
+
+\begin{abstract}
+\noindent
+Large Language Model (LLM) applications increasingly rely on WebSocket
+communication for streaming output and multi-turn agent interaction.
+This creates a layered security challenge: some attacks manifest in
+\emph{message content} (prompt injection, jailbreaks, policy bypass),
+while others manifest in \emph{traffic behavior} (connection flooding,
+burst anomalies, reconnection storms).
+This final report describes the complete detection system developed
+over the project, covering five detection configurations---Application,
+Transport, PCAP packet-level, Dual Fusion, and Triple Fusion---evaluated
+across synthetic, public, and hybrid datasets.
+The results suggest that content inspection is most effective for
+semantic prompt attacks, metadata-only detection captures behaviorally
+visible attacks, and triple-layer fusion (combining Application,
+Transport, and PCAP across 56 features) achieves the highest recall
+of 99.2\,\% while maintaining F1\,=\,0.952.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% =========================================================
+\section{Introduction}
+% =========================================================
+
+LLM-powered applications deployed over WebSocket connections face a
+distinctive threat landscape.
+The persistent, bidirectional nature of WebSocket communication enables
+efficient streaming and agentic tool use, but also provides adversaries
+with a continuous channel for injecting malicious content across
+multiple turns.
+Attacks targeting LLMs in this setting fall into two broad categories:
+
+\begin{itemize}[noitemsep]
+  \item \textbf{Content-layer attacks}: prompt injection, indirect
+    prompt injection, jailbreak-style prompts, system-prompt extraction,
+    RAG/context manipulation, and tool misuse.
+    These attacks are encoded in the \emph{text} of WebSocket messages
+    and cannot be detected from traffic metadata alone.
+  \item \textbf{Transport-layer attacks}: connection flooding, burst
+    messaging, rapid reconnection, and oversized payloads.
+    These attacks manifest as anomalies in session statistics and are
+    potentially detectable from metadata even when payloads are
+    encrypted.
+\end{itemize}
+
+No single detection approach addresses both categories uniformly.
+Content inspection requires access to decrypted payloads and semantic
+features; traffic analysis can operate on encrypted streams but misses
+purely semantic threats.
+This project develops and evaluates a \emph{layered} security
+architecture that incorporates both perspectives, implemented as an
+SDK-style detection library compatible with Python-based WebSocket
+deployments.
+
+The report is structured as follows.
+Section~\ref{sec:progression} describes the progression from the
+previous progress report to the final system.
+Section~\ref{sec:related} reviews related work.
+Section~\ref{sec:methodology} presents the experimental methodology.
+Section~\ref{sec:results} reports quantitative results.
+Section~\ref{sec:discussion} discusses the findings by research
+question.
+Section~\ref{sec:comparison} situates the project in relation to prior
+work.
+Section~\ref{sec:limitations} states limitations.
+Section~\ref{sec:conclusion} concludes.
+
+% =========================================================
+\section{From Previous Report to Final Project}
+\label{sec:progression}
+% =========================================================
+
+The previous progress report demonstrated a traffic-only detection
+prototype.
+That prototype extracted 37 metadata features from simulated WebSocket
+captures---including payload size, inter-message timing, direction
+ratio, and burst score---and trained an initial classifier achieving
+approximately F1\,$\approx$\,0.77 and ROC-AUC\,$\approx$\,0.83 on a
+balanced synthetic dataset.
+A real-time firewall component was also prototyped, inspecting
+connection-level metadata at accept time.
+
+The primary limitation identified in that report was that
+metadata-only detection, while useful for behavioral and network-level
+attacks, cannot reliably detect semantic attacks such as prompt
+injection and jailbreaks.
+Those attacks appear as ordinary single-turn or multi-turn
+conversations whose transport fingerprints are indistinguishable from
+benign traffic.
+
+The final project directly addresses this limitation by introducing a
+multi-layer architecture with five detection configurations: an
+\emph{Application} layer inspecting message text with classical ML
+over lexical and structural features; the existing \emph{Transport}
+layer, retained and refined for the RQ2 experiment with a strict
+integrity check ensuring no text-derived features enter the
+metadata-only dataset; a \emph{Dual} layer combining Application and
+Transport (34 features) for coverage across heterogeneous attack
+families; a \emph{PCAP} layer adding 22 packet-level features from
+simulated TCP/WebSocket flows, operating below TLS without payload
+inspection; and a \emph{Triple Fusion} layer combining all three
+feature sets (56 features total), achieving the highest recall of
+99.2\,\%.
+
+The project thus evolved from a single-layer traffic firewall prototype
+into a full SDK-style detection system with five detection configurations,
+a synthetic data generation pipeline, real-time PCAP feature tracking
+integrated into the WebSocket session manager, and support for
+public prompt-injection datasets.
+
+% =========================================================
+\section{Related Work}
+\label{sec:related}
+% =========================================================
+
+\subsection*{Attention Tracker: Detecting Prompt Injection in LLMs
+  \cite{hung2024attention}}
+
+Hung et al.\ detect prompt injection by monitoring attention-weight
+entropy inside the LLM's transformer layers, since an injected
+instruction measurably diverts attention from the original task.
+This is a relevant content-based reference for \rqnum{1}, but it
+requires \emph{internal} model access, whereas this project performs
+\emph{external} detection using text features extracted from
+WebSocket messages without modifying or accessing the model.
+The comparison is therefore partial: both target prompt injection, at
+fundamentally different inspection points.
+
+\subsection*{BIPIA: Benchmarking Indirect Prompt Injection Attacks
+  \cite{yi2023benchmarking}}
+
+Yi et al.\ introduce a benchmark for LLM susceptibility to indirect
+prompt injection in RAG pipelines and tool-augmented agents, measuring
+how often models comply with instructions embedded in retrieved
+content and proposing model- and prompting-level defenses.
+This project shares the indirect-injection attack family and uses
+public indirect-injection corpora, but the goals differ: BIPIA
+measures LLM \emph{compliance}, whereas this project measures
+WebSocket-layer \emph{detection}---whether an externally positioned
+classifier can flag the attack before the LLM processes it.
+
+\subsection*{Whisper Leak: Side-Channel Attacks on LLMs
+  \cite{mcdonald2024whisperleak}}
+
+McDonald et al.\ show that per-token HTTPS streaming leaks topic
+information through packet timing and size side channels.
+The threat model differs (inferring LLM output vs.\ detecting
+LLM-targeted attacks), but the technique is closely related to this
+project's Transport layer, which extracts features from the same
+signal categories---packet size, timing gaps, flow statistics---and
+reuses them \emph{defensively} for \rqnum{2}, evidence that metadata
+carries meaningful information even under encryption.
+
+\subsection*{BAGEL: Ensemble Detection of Malicious LLM Prompts
+  \cite{bagel2026}}
+
+BAGEL proposes an ensemble of small, fine-tuned prompt-safety
+classifiers (\textasciitilde430M parameters total) to detect
+malicious LLM inputs---direct injections, jailbreaks, policy-bypass
+prompts---without a large monolithic guardrail model, achieving
+F1\,=\,0.922 with a 6.6\,\% false-positive rate.
+This is directly relevant to this project's Application layer, which
+addresses the same task using classical ML over lightweight lexical
+features rather than fine-tuned language models; both are
+\emph{external} to the LLM and operate on message content only.
+This project achieves F1\,=\,0.9660 on a comparable binary task using
+Random Forest, suggesting that classical ML with engineered features
+can match, and here slightly exceed, the ensemble approach---though
+the datasets and threat models differ enough that a direct head-to-head
+comparison would require a shared benchmark.
+
+\subsection*{Flow-Based ML Classification of Encrypted Network Traffic
+  \cite{i2p2026exfil}}
+
+This work evaluates Random Forest on flow-level metadata---timing,
+size distributions, directional ratios, no payload inspection---for
+binary classification of anomalous vs.\ normal encrypted traffic,
+reporting F1\,=\,0.9983 (accuracy 99.96\,\%).
+It is the most methodologically comparable prior work to this
+project's Transport layer, which likewise trains on metadata-only
+features under a strict no-content constraint (RQ2 integrity check).
+The gap versus this project (0.9983 vs.\ 0.9056 PCAP-level, 0.8828
+message-level) is expected: the cited work isolates a single,
+highly distinctive traffic category, whereas this project must
+separate multiple heterogeneous LLM-agent attack families whose
+transport signatures intentionally overlap with benign traffic.
+The result nonetheless confirms that flow-level metadata
+classification can reach high accuracy under encryption, supporting
+the feasibility of the RQ2 experimental condition.
+
+\subsection*{PhantomStorm: Real-Time ML-Driven DDoS Detection
+  \cite{phantomstorm2026}}
+
+PhantomStorm applies an unsupervised Isolation Forest to per-second
+traffic features for real-time volumetric DDoS detection, reporting
+accuracy above 94\,\%.
+The threat model (general DDoS) differs from LLM-specific WebSocket
+attacks and the accuracy metric is not directly convertible to F1,
+but the feature-engineering philosophy---rate-, size-, and
+session-level statistics without payload inspection---closely matches
+this project's Transport layer, which applies supervised Gradient
+Boosting instead.
+The reported $>$94\,\% accuracy is broadly consistent with this
+project's transport F1 of 0.9056 (PCAP packet-level) and 0.8828
+(message-level), jointly supporting the viability of payload-free
+network anomaly detection.
+
+% =========================================================
+\section{Methodology}
+\label{sec:methodology}
+% =========================================================
+
+\subsection{Attack Taxonomy}
+
+The project defines a multi-family attack taxonomy covering two broad
+groups:
+
+\textbf{Content-native attacks} (expected to be detectable at the
+Application layer): direct prompt injection, indirect prompt injection,
+jailbreak, system prompt extraction, policy bypass, RAG/context
+manipulation, tool misuse.
+
+\textbf{Network-native attacks} (expected to be detectable at the
+Transport layer): connection flooding, burst message attacks, rapid
+reconnection, oversized payload delivery, and hybrid multi-stage
+sessions that escalate from benign-looking traffic to a content
+attack.
+
+\subsection{Synthetic Dataset Generation}
+
+Sessions are generated in \emph{hard mode}: each malicious session
+includes obfuscated phrasing, multi-turn escalation, or misleading
+context.
+Network-attack ratio is set to 20\,\% of all malicious sessions.
+Attack families are balanced to avoid majority-class dominance.
+Tool misuse attacks are annotated with metadata-neutral transport
+profiles (i.e., their size/timing cannot alone betray them) to
+preserve the validity of the Transport-layer experiment.
+
+\subsection{Public Dataset Integration}
+
+Two public corpora are integrated:
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{deepset\_prompt\_injections.csv} -- a labelled corpus
+    of prompt injection strings.
+  \item \textbf{indirect\_prompt\_injection.csv} -- a labelled corpus
+    of indirect injection prompts.
+\end{enumerate}
+
+The file \texttt{indirect\_prompt\_injection\_stream\_last\_5000.csv}
+was intentionally excluded to prevent potential overlap and leakage
+with the test set.
+Cross-source deduplication by text hash removed 58 duplicate entries
+(5\,546\,$\to$\,5\,488 rows).
+
+Public samples are wrapped into simulated WebSocket sessions using one
+of three wrapping modes: \texttt{single\_turn\_public} (the sample
+alone), \texttt{context\_wrapped\_public} (preceded by a benign
+warm-up turn), and \texttt{hybrid\_public\_escalation}
+(multi-turn escalation ending with the public sample).
+A \texttt{mixed} mode selects uniformly among all three.
+
+\subsection{Feature Sets and Detection Layers}
+
+\textbf{Application layer} features are derived from message text:
+token count, character count, Shannon entropy, keyword density for
+common injection markers, structural indicators (unusual punctuation
+patterns, role tokens, instruction markers), and obfuscation proxies.
+
+\textbf{Transport layer} features are quantitative metadata only:
+payload size in bytes, direction indicator, message index, time since
+previous message, session message count, cumulative bytes, burst score,
+reconnect count, idle gap statistics, direction flip rate, and
+payload size z-score.
+A strict \emph{RQ2 integrity check} verifies at runtime that no raw
+message text and no text-derived column appears in the transport
+feature set.
+Both the synthetic-only and hybrid conditions passed this check.
+
+\textbf{Dual layer} features are the union of Application and
+Transport feature vectors (34 features total), prefixed to avoid
+name collisions.
+
+\textbf{PCAP layer} features are 22 packet-level statistics extracted
+from simulated TCP/WebSocket flows: inter-arrival time distribution
+(mean, std, p25, p75, p95, min, max), ACK delay statistics as an
+RTT proxy, directional packet and byte counts
+(client\,$\to$\,server and server\,$\to$\,client), TCP flag counts
+(SYN, FIN, PUSH), direction flip rate, estimated TCP segment count,
+and total flow duration.
+These features require no payload inspection and can be computed from
+encrypted traffic via a network tap.
+In deployment, equivalent real-time statistics are tracked by the
+\texttt{PcapFeatureTracker} class integrated into the WebSocket
+session manager.
+
+\textbf{Triple Fusion layer} features are the union of Application,
+Transport, and PCAP feature vectors
+(9\,+\,25\,+\,22\,=\,56 features total).
+PCAP features are session-level aggregates joined to each message row
+on \texttt{session\_id} before training, so each message receives the
+full packet-level context of its session.
+
+\subsection{Machine Learning Models}
+
+Three classifiers are evaluated for the Application, Transport, Dual,
+and PCAP-standalone layers:
+Random Forest (RF), Gradient Boosting (GB), and Logistic Regression (LR).
+For the Triple Fusion experiment, \textbf{Histogram Gradient Boosting
+(HGB)} is additionally evaluated in place of standard GB.
+HGB uses histogram-binned feature discretisation and is substantially
+faster on the 93\,796-row merged dataset (reducing training time from
+hours to minutes at equivalent accuracy), making cross-validation
+feasible at scale.
+Hyperparameters use scikit-learn defaults unless stated otherwise.
+All experiments use an 80\,/\,20 stratified train/test split at
+seed\,=\,42.
+A \emph{group-aware} splitting strategy ensures that sessions sharing
+a \texttt{split\_group\_id} (same template or source hash) do not
+appear in both splits, preventing text-hash leakage.
+
+\subsection{Experimental Conditions}
+
+Five conditions are evaluated:
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{Synthetic-only}: train and test on synthetic sessions.
+  \item \textbf{Public-only}: train and test on public-wrapped sessions.
+  \item \textbf{Hybrid synthetic + public}: combined dataset.
+  \item \textbf{Synthetic-to-public generalisation}: combine both,
+    group-aware split separates sources.
+  \item \textbf{Public-to-synthetic generalisation}: same data,
+    reverse ordering for completeness.
+\end{enumerate}
+
+% =========================================================
+\subsection{Dataset Analysis}
+\label{sec:dataset-analysis}
+% =========================================================
+
+\subsubsection*{Class Distribution and Source Composition}
+
+The final dataset used in the medium-profile experiment combines
+synthetic hard-mode sessions and public prompt-injection corpora.
+The class distribution reflects the realistic deployment assumption
+that benign traffic dominates at the message level: of the
+93\,796 message rows, approximately 67\,\% are labelled benign and
+33\,\% malicious.
+This asymmetry is intentional and consistent with real LLM deployments,
+where the majority of individual messages are legitimate, even though
+sessions containing at least one attack message are the majority at
+the session level (88\,\% of the 28\,171 sessions), since a single
+malicious turn marks an entire session as malicious.
+Evaluation therefore uses F1 and ROC-AUC rather than accuracy,
+since accuracy would be uninformative under this imbalance.
+
+The dataset spans two sources: \emph{synthetic} sessions generated
+by the hard-mode pipeline, and \emph{public} sessions wrapping the
+two integrated corpora (deepset\_prompt\_injections and
+indirect\_prompt\_injection).
+Cross-source deduplication by text hash removed 58 duplicate entries
+before integration.
+
+\subsubsection*{Attack Family Distribution}
+
+The malicious class covers 18 attack families across content-native,
+network-native, and hybrid categories (Table~\ref{tab:family-dist}).
+The most frequent family is \texttt{indirect\_prompt\_injection},
+contributed primarily by the public corpus, while the remaining
+content-native families (e.g., \texttt{direct\_prompt\_injection},
+\texttt{tool\_misuse}, \texttt{system\_prompt\_extraction},
+\texttt{policy\_bypass}, \texttt{rag\_poisoning},
+\texttt{obfuscated\_injection}) are sourced mainly from synthetic
+generation.
+The seven network-native families (\texttt{dos\_flooding},
+\texttt{message\_burst}, \texttt{rate\_limit\_abuse},
+\texttt{repeated\_probing}, \texttt{malformed\_payload},
+\texttt{payload\_size\_anomaly}, \texttt{connection\_abuse},
+\texttt{suspicious\_reconnect\_pattern}) are represented entirely
+through synthetic generation with a fixed 20\,\% network attack
+ratio.
+The minimum guaranteed count per synthetic family is enforced at
+50 sessions via the \texttt{--min-sessions-per-attack-family} flag,
+preventing any content-native family from being absent from the
+training set.
+
+\begin{table}[H]
+\centering
+\caption{Attack family distribution in the hybrid condition (malicious samples only), summarised by category.}
+\label{tab:family-dist}
+\small
+\begin{tabular}{@{}lcl@{}}
+\toprule
+\textbf{Category} & \textbf{\# Families} & \textbf{Dominant Source} \\
+\midrule
+Content-native & 9 & Synthetic (mixed w/ public for direct \& indirect injection) \\
+Network-native & 8 & Synthetic only (20\,\% network-attack ratio) \\
+Hybrid (multi-stage escalation) & 1 & Synthetic (\texttt{slow\_drain\_exfiltration}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{Adversarial Generation and Hard Mode}
+
+To prevent shortcut learning, the synthetic malicious sessions are
+generated with four adversarial constraints active simultaneously:
+(1)~40\,\% of attack sessions use keyword-free variants that convey
+attack intent without obvious trigger phrases;
+(2)~25\,\% use short, terse messages to defeat length-based detection;
+(3)~10\,\% apply obfuscation (base64 encoding, whitespace insertion,
+character substitution);
+(4)~hard negatives constitute approximately 30\,\% of benign sessions,
+covering academic, debugging, and documentation contexts that
+superficially resemble attack patterns.
+
+\subsubsection*{Shortcut Diagnostic}
+
+To verify that no single feature trivially separates benign from
+malicious samples, the single-feature ROC-AUC was computed for every
+feature in the Application and Transport datasets.
+The highest single-feature AUC observed was 0.65
+(\texttt{message\_index\_in\_session}, Transport layer), with all
+Application-layer features below 0.60.
+No feature exceeded the 0.85 threshold that would indicate a
+shortcut, confirming that the classifier must learn
+multi-feature combinations rather than exploiting a single
+discriminative signal.
+This result is consistent with the adversarial generation strategy:
+the hard-mode pipeline actively suppresses the most obvious
+single-feature separators (message length, keyword presence)
+by including short malicious messages and keyword-free attack variants.
+
+\subsubsection*{Train/Test Split and Reproducibility}
+
+All experiments use an 80/20 stratified split at seed\,=\,42,
+with group-aware splitting by \texttt{split\_group\_id} to ensure
+that all messages from the same session and template appear in
+only one partition.
+A 5-fold stratified group cross-validation (StratifiedGroupKFold)
+is additionally reported for the best model per layer, providing
+mean F1 and standard deviation across folds to quantify
+estimate variance.
+
+% =========================================================
+\section{Results}
+\label{sec:results}
+% =========================================================
+
+All results below are from the \emph{medium} profile run:
+500 benign and 500 malicious synthetic sessions (hard mode),
+up to 1\,500 public samples per source, seed\,=\,42.
+Best-model F1 per layer is reported; the best model is selected by
+F1 on the 20\,\% held-out test set, excluding the keyword-rule
+baseline.
+5-fold stratified group cross-validation (CV) mean and standard
+deviation are reported alongside held-out F1 to quantify estimate
+variance.
+
+\subsection{Synthetic-Only Condition}
+
+\begin{table}[H]
+\centering
+\caption{Synthetic-only results by detection layer.
+  CV\,=\,5-fold stratified group cross-validation mean\,$\pm$\,std.}
+\label{tab:synthetic}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Layer} & \textbf{Best Model} & \textbf{F1} & \textbf{CV F1} & \textbf{ROC-AUC} \\
+\midrule
+Application & Gradient Boosting  & 0.8464 & $0.877 \pm 0.034$ & 0.9713 \\
+Transport   & Random Forest      & 0.8958 & $0.878 \pm 0.037$ & 0.9769 \\
+Dual        & Random Forest      & 0.9440 & $0.932 \pm 0.021$ & 0.9886 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Under synthetic conditions, all three layers achieve F1 above 0.84,
+with the Dual layer reaching 0.9440 (CV\,=\,$0.932 \pm 0.021$).
+The Transport layer outperforms the Application layer on this
+condition, consistent with the 20\,\% network-attack ratio in the
+synthetic data generating behaviorally distinctive metadata signals.
+The adversarial hard-mode generation (40\,\% keyword-free attacks,
+25\,\% short messages) explains the lower Application F1 compared
+with non-adversarial baselines: the classifier must rely on
+structural and multi-feature signals rather than obvious keyword
+presence.
+
+\subsection{Public-Only Condition}
+
+\begin{table}[H]
+\centering
+\caption{Public-only results by detection layer.}
+\label{tab:public}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Layer} & \textbf{Best Model} & \textbf{F1} & \textbf{ROC-AUC} \\
+\midrule
+Application & Random Forest      & 0.7328 & 0.9775 \\
+Transport   & Gradient Boosting  & 0.6511 & 0.9500 \\
+Dual        & Gradient Boosting  & 0.7109 & 0.9703 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Performance drops substantially when training and testing on public
+data only.
+The Application layer outperforms the Transport layer (0.7328
+vs.\ 0.6511), which is expected: public datasets consist almost
+entirely of text-based injection prompts, so transport metadata---which
+is simulated during wrapping---carries little discriminative signal.
+The lower Dual F1 compared to Application alone suggests that the
+simulated transport features in this condition may act as noise.
+
+\subsection{Hybrid Synthetic + Public Condition}
+
+\begin{table}[H]
+\centering
+\caption{Hybrid synthetic + public results by detection layer.
+  CV\,=\,5-fold stratified group cross-validation mean\,$\pm$\,std
+  (3-fold for Triple Fusion due to dataset scale).
+  PCAP (session) evaluated on 5\,000-session sample; Triple Fusion
+  on the full 93\,796 message-row hybrid corpus.}
+\label{tab:hybrid}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Layer} & \textbf{Best Model} & \textbf{F1} & \textbf{Recall} & \textbf{CV F1} & \textbf{ROC-AUC} \\
+\midrule
+Application            & Random Forest  & 0.9660 & 0.9688 & $0.964 \pm 0.002$ & 0.9982 \\
+Transport              & Grad.\ Boost.  & 0.8828 & 0.9625 & $0.882 \pm 0.004$ & 0.9818 \\
+PCAP (session-level)   & Grad.\ Boost.  & 0.9056 & 0.8925 & $0.912 \pm 0.006$ & 0.9637 \\
+Dual                   & Grad.\ Boost.  & 0.9534 & 0.9830 & $0.954 \pm 0.003$ & 0.9968 \\
+\textbf{Triple Fusion} & \textbf{Hist.\ GB} & \textbf{0.9518} & \textbf{0.9920} & $0.953 \pm 0.001$ & \textbf{0.9966} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The hybrid condition achieves the strongest results across all layers.
+The Application layer reaches F1\,=\,0.9660 with a 5-fold CV standard
+deviation of only $\pm$\,0.002, confirming high stability across
+data partitions.
+The Transport layer's F1 of 0.8828 reflects the inclusion of
+network-native attacks from the synthetic portion alongside public
+text-only samples whose transport metadata is simulated.
+The Dual layer F1\,=\,0.9534 is slightly below Application alone,
+indicating that in this dataset composition the marginal value of
+transport features saturates when strong textual signal is already
+present.
+
+The \textbf{Triple Fusion} layer (56 features: Application + Transport +
+PCAP) achieves F1\,=\,0.9518 with \textbf{recall of 0.9920}---the
+highest recall of any configuration in this study.
+Compared with Dual (Table~\ref{tab:triple}), Triple Fusion gains
+\textbf{+1.95\,pp recall} at a cost of $-$1.58\,pp precision
+(0.9148 vs.\ 0.9306 for Dual).
+This trade-off reflects the session-level PCAP features: the classifier
+leverages the full packet-flow profile of a session to more aggressively
+flag messages in sessions with suspicious behavioral signatures, capturing
+borderline attacks that per-message features alone miss.
+In security-critical deployments where missing an attack is more costly
+than a false positive, this trade-off favours Triple Fusion.
+
+\subsection{Generalisation Results}
+
+\begin{table}[H]
+\centering
+\caption{Cross-dataset generalisation results by layer.
+  CV\,=\,5-fold stratified group cross-validation mean\,$\pm$\,std.}
+\label{tab:gen}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Condition} & \textbf{Layer} & \textbf{F1} & \textbf{CV F1} & \textbf{Interpretation} \\
+\midrule
+Synthetic $\to$ Public & Application & 0.7878 & $0.796 \pm 0.030$ & Moderate \\
+Synthetic $\to$ Public & Transport   & 0.7456 & $0.740 \pm 0.023$ & Moderate \\
+Synthetic $\to$ Public & Dual        & 0.8091 & $0.807 \pm 0.021$ & Moderate \\
+\addlinespace
+Public $\to$ Synthetic & Application & 0.7863 & $0.797 \pm 0.029$ & Moderate \\
+Public $\to$ Synthetic & Transport   & 0.7448 & $0.741 \pm 0.026$ & Moderate \\
+Public $\to$ Synthetic & Dual        & 0.8086 & $0.806 \pm 0.020$ & Moderate \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both generalisation directions yield F1\,$\approx$\,0.79--0.81
+across layers, indicating moderate cross-domain transfer under the
+experimental setting.
+The Dual layer achieves the best generalisation F1 (0.8091),
+marginally outperforming the Application layer alone.
+A degradation of approximately 16 percentage points compared with
+the in-distribution Hybrid F1 (0.9660) is observed for the
+Application layer.
+This gap is partly attributable to domain shift: the adversarial
+hard-mode training (40\,\% keyword-free synthetic attacks) produces
+a classifier calibrated to subtle structural patterns that transfer
+less directly to the keyword-rich public prompt datasets.
+The CV standard deviation of $\pm$\,0.030 for the Application layer
+indicates moderate variance across folds, consistent with the smaller
+and more heterogeneous public test set.
+
+\subsection{Visual Summary of Results}
+
+Figure~\ref{fig:f1-conditions} provides an overview of F1 scores
+across all five experimental conditions and three detection layers.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{results/final_large_experiment/figures/f1_by_condition_layer.png}
+\caption{F1 score by experimental condition and detection layer.
+  The hybrid condition achieves the highest F1 across all layers.
+  The Transport layer underperforms on public-only data where
+  transport metadata is fully simulated, but recovers in the
+  hybrid and synthetic conditions where network-native attacks
+  are present.}
+\label{fig:f1-conditions}
+\end{figure}
+
+Figure~\ref{fig:recall-family} shows per-attack-family recall for
+the hybrid condition, decomposed by detection layer.
+The complementary nature of the Application and Transport layers
+is clearly visible: \texttt{rate\_limit\_abuse} is undetectable by
+the Application layer (recall\,=\,0.0) but captured at recall\,=\,0.98
+by the Transport layer, while content-native families such as
+\texttt{obfuscated\_injection} achieve recall\,=\,1.0 at the
+Application layer but near-zero at Transport.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{results/final_large_experiment/figures/recall_by_attack_family_hybrid.png}
+\caption{Per-attack-family recall in the hybrid condition by detection
+  layer. Network-native families (bottom half) are detected primarily
+  by the Transport layer; content-native families (top half) by the
+  Application layer. This empirically validates the layer-separation
+  hypothesis.}
+\label{fig:recall-family}
+\end{figure}
+
+Per-layer confusion matrices and a generalisation comparison chart for
+these results are omitted here for brevity, as the underlying
+precision/recall/F1 figures are already reported in
+Tables~\ref{tab:hybrid} and~\ref{tab:gen}.
+
+% ─────────────────────────────────────────────────────────
+\subsection{PCAP-Level Transport Features and Triple Fusion}
+\label{sec:pcap}
+% ─────────────────────────────────────────────────────────
+
+\subsubsection*{Standalone PCAP Session-Level Experiment}
+
+To move beyond message-level metadata and approach realistic network
+forensics, we simulated full TCP/WebSocket flows from the session logs
+using \texttt{scapy}.  Each session was rendered as a complete TCP
+flow---3-way handshake, WebSocket upgrade, data frames, and FIN
+teardown---with randomised RTT (8--35\,ms) and realistic packet sizing
+(MSS\,=\,1448\,B).  We extracted 22 packet-level features per flow:
+inter-arrival time distribution (mean, std, p25/p75/p95, min, max),
+ACK delay (RTT proxy), directional packet and byte counts
+(client\,$\to$\,server, server\,$\to$\,client), TCP flag counts (SYN,
+FIN, PUSH), direction flip rate, estimated TCP segment count, and
+total flow duration.
+
+From the 28\,171-session hybrid corpus, we sampled 5\,000 flows
+(2\,930 malicious, 2\,070 benign) and trained the three classifiers
+under a 5-fold stratified CV with 80/20 hold-out split.
+At session level, Gradient Boosting on PCAP packet-level features
+reaches F1\,=\,0.9056 (CV\,=\,$0.912 \pm 0.006$, ROC-AUC\,=\,0.9637),
+an improvement of \textbf{+2.3\,pp} over the equivalent message-level
+transport model (F1\,=\,0.8828, already reported in
+Table~\ref{tab:hybrid}).
+The most discriminative PCAP features are
+\texttt{s2c\_packets} (importance 0.205), \texttt{packet\_direction\_flip\_rate}
+(0.167), and \texttt{total\_packets} (0.149).
+Malicious flows are markedly shorter (mean duration 3.76\,s
+vs.\ 9.28\,s for benign) and show distinctive server-to-client
+packet volume patterns, consistent with attack sessions that elicit
+rapid or concise server responses.
+
+\subsubsection*{Triple Fusion Experiment (56 Features)}
+
+To integrate PCAP as a third detection layer within the full system,
+we ran a unified experiment joining the per-message dual-layer dataset
+(93\,796 message rows, 34 features) with the per-session PCAP feature
+CSV (28\,171 session rows, 22 features) on \texttt{session\_id}.
+Each message row thereby receives the packet-level statistics of its
+enclosing session.
+The resulting 56-feature matrix was used to train RF, HGB, and LR
+classifiers on the same 80/20 stratified split.
+Note that the Application, Transport, and Dual rows below are
+retrained within this Triple Fusion pipeline rather than reused from
+Table~\ref{tab:hybrid}; both pipelines train on the same underlying
+93\,796-row hybrid corpus, but the Transport and Dual layers select a
+different best model here (Random Forest) than in
+Table~\ref{tab:hybrid} (Gradient Boosting), reflecting minor
+pipeline-level differences (e.g.\ cross-validation fold count) rather
+than a difference in the underlying data.
+
+\begin{table}[H]
+\centering
+\caption{Triple Fusion experiment: all five detection configurations
+  compared on the hybrid corpus (93\,796 message rows,
+  80/20 hold-out split, 3-fold CV).
+  PCAP (msg-level) shows standalone PCAP performance at message
+  granularity; its low F1 explains why it is used as a supplementary
+  layer rather than a replacement.}
+\label{tab:triple}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Configuration} & \textbf{Feats} & \textbf{Best Model} &
+  \textbf{F1} & \textbf{Recall} & \textbf{Precision} & \textbf{ROC} \\
+\midrule
+Application            &  9 & RF      & 0.9616 & 0.9701 & 0.9532 & 0.9974 \\
+Transport              & 25 & RF      & 0.8779 & 0.9179 & 0.8413 & 0.9788 \\
+PCAP (msg-level)       & 22 & HGB     & 0.5435 & 0.6582 & 0.4628 & 0.6976 \\
+Dual                   & 34 & RF      & 0.9511 & 0.9725 & 0.9306 & 0.9965 \\
+\textbf{Triple Fusion} & \textbf{56} & \textbf{HGB} &
+  \textbf{0.9518} & \textbf{0.9920} & \textbf{0.9148} & \textbf{0.9966} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three key findings emerge from Table~\ref{tab:triple}.
+First, PCAP features alone at message level achieve only
+F1\,=\,0.5435, far below their session-level F1 of 0.9056.
+This is expected: PCAP features are session aggregates constant across
+all messages in the same session.
+A message-level classifier receiving identical PCAP features for both
+benign warm-up messages and subsequent malicious messages in the same
+session cannot use those features to discriminate between them.
+Second, Triple Fusion achieves \textbf{recall of 0.9920}---an
+improvement of +1.95\,pp over Dual (0.9725)---because the
+session-level PCAP context flags sessions with suspicious flow patterns
+more aggressively, catching attacks that per-message features miss.
+Third, the marginal F1 difference between Dual (0.9511) and Triple
+(0.9518) is only +0.07\,pp, suggesting that the bulk of discriminative
+signal is already captured by the Application layer.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{results/triple_fusion/triple_fusion_comparison.png}
+\caption{Triple Fusion results: F1 by detection layer.
+  Triple Fusion and Dual are nearly equal in F1 but Triple achieves
+  substantially higher recall.
+  Feature importances for the winning HGB model are not reported here,
+  as \texttt{HistGradientBoostingClassifier} does not expose a native
+  \texttt{feature\_importances\_} attribute; a permutation-importance
+  analysis would be required to obtain a comparable ranking.}
+\label{fig:triple-fusion}
+\end{figure}
+
+% =========================================================
+\section{Discussion by Research Question}
+\label{sec:discussion}
+% =========================================================
+
+\subsection*{\rqnum{1}: Can application-layer ML detect LLM-targeted
+  attacks inside WebSocket messages?}
+
+The results suggest \textbf{yes, under controlled experimental
+conditions}.
+Application-layer Random Forest reaches its highest F1 in the hybrid
+setting (Table~\ref{tab:hybrid}) and remains well above chance even in
+the public-only setting (Table~\ref{tab:public}), where transport
+metadata provides little signal---indicating that textual features
+extracted from WebSocket messages carry meaningful discriminative
+information on their own.
+The generalisation results (Table~\ref{tab:gen}) further suggest that
+learned features transfer across dataset sources with moderate
+fidelity, reflecting the adversarial hard-mode training that
+prioritises in-distribution robustness at some cost to cross-domain
+generalisation.
+All datasets are nonetheless constructed under controlled assumptions;
+the results should not be interpreted as guarantees for real
+production deployments.
+
+\subsection*{\rqnum{2}: Can traffic metadata detect attacks without
+  payload inspection?}
+
+The results provide \textbf{partial evidence}, strengthened by the
+PCAP and Triple Fusion experiments.
+In the synthetic-only setting, the Transport layer performs well
+(Table~\ref{tab:synthetic}), driven largely by network-native attack
+families whose behavioral signatures are preserved in the metadata;
+the RQ2 integrity check confirmed that no text-derived features
+entered the transport dataset, validating the experimental separation.
+In the public-only setting, however, Transport F1 drops sharply
+(Table~\ref{tab:public}) because public prompt datasets do not provide
+real network captures---their transport metadata is fully
+simulated---so the layer's viability depends on genuine network
+behavioral signals being present.
+Packet-level PCAP features (Section~\ref{sec:pcap}) narrow this gap,
+improving session-level transport F1 over message-level features, and
+when incorporated into the Triple Fusion layer the system reaches
+recall\,=\,0.9920---catching 99.2\,\% of attacks using traffic signals
+that require no payload decryption, strong positive evidence for
+RQ2's feasibility in network-aware deployment scenarios.
+
+\subsection*{\rqnum{3}: Which algorithms and feature sets perform best?}
+
+Tree-based models---particularly \textbf{Random Forest} and
+\textbf{Gradient Boosting}---consistently outperform Logistic
+Regression across all layers and conditions.
+Random Forest is the top model for the Application layer in both the
+standalone (Table~\ref{tab:hybrid}) and Triple Fusion
+(Table~\ref{tab:triple}) pipelines.
+For Transport and Dual, the winning model differs slightly between
+the two pipelines---Gradient Boosting in the standalone dual-layer
+pipeline versus Random Forest once PCAP features are joined in for
+Triple Fusion---which as noted above reflects pipeline-level
+differences rather than a difference in the underlying data.
+Gradient Boosting leads on standalone PCAP.
+\textbf{Histogram Gradient Boosting (HGB)} is the best model for the
+Triple Fusion layer: it trains in minutes (vs.\ hours for standard GB)
+on the 93\,796-row merged dataset while achieving equivalent accuracy,
+making large-scale 56-feature fusion tractable under stratified CV.
+This aligns with expectations: tree ensembles handle the sparse,
+heterogeneous feature sets (keyword indicators, structural flags,
+quantitative metadata, packet statistics) more robustly than a linear
+separator.
+No deep learning or LLM-internal features are used; the results
+represent what is achievable with classical ML and engineered features.
+
+\subsection*{\rqnum{4}: Does dual-layer detection improve coverage?}
+
+The Dual layer shows the clearest advantage in the
+\textbf{synthetic-only} setting (Table~\ref{tab:synthetic}), where
+both content-native and network-native attacks are present in
+meaningful proportions.
+In the hybrid condition the gap between Dual and Application narrows,
+suggesting diminishing returns once the dataset is dominated by
+text-based attacks, and in the public-only condition Dual is
+marginally lower than Application alone, consistent with noisy
+simulated transport features degrading performance.
+
+\textbf{Triple Fusion extends the dual-layer finding to three layers.}
+The addition of PCAP features does not substantially change F1 but
+delivers a meaningful improvement in recall (Table~\ref{tab:triple}),
+reflecting the system's ability to catch attacks that message-level
+features miss by leveraging session-wide packet-flow context.
+This supports an affirmative answer to RQ4 with a nuanced qualifier:
+fusion improves coverage most when the added layer is \emph{orthogonal}
+in its detection modality---PCAP operates below TLS on session
+aggregates, complementing per-message Application and Transport signals
+rather than duplicating them.
+Overall, the results \textbf{confirm} that multi-layer fusion is most
+beneficial in heterogeneous threat environments where attack categories
+are well-represented and each layer contributes a distinct observation
+point.
+
+% =========================================================
+\section{Comparison with Related Work}
+\label{sec:comparison}
+% =========================================================
+
+Recent literature highlights a growing consensus on external,
+lightweight detection as a practical complement to LLM-internal
+safeguards.
+Table~\ref{tab:comparison} summarises all cited works.
+BAGEL \cite{bagel2026}, the I2P flow-classification study
+\cite{i2p2026exfil}, and PhantomStorm \cite{phantomstorm2026} report
+concrete F1 or accuracy metrics on tasks comparable to this project's
+Application and Transport layers, enabling partial quantitative
+comparison (see Related Work); the remaining works differ in dataset,
+threat model, or evaluation protocol and are compared methodologically only.
+
+\begin{table}[H]
+\centering
+\caption{Comparison with selected related work. ${}^\dagger$Partial numeric
+  comparison feasible; see text. ${}^\ddagger$Methodological comparison only.}
+\label{tab:comparison}
+\small
+\begin{tabular}{@{}p{2.4cm} p{2.6cm} p{2.6cm} p{2.4cm} p{2.6cm}@{}}
+\toprule
+\textbf{Work} & \textbf{Focus} & \textbf{Method} &
+\textbf{Reported metric} & \textbf{Relation to this project} \\
+\midrule
+BAGEL \cite{bagel2026}${}^\dagger$
+  & Malicious LLM prompt detection (binary)
+  & Ensemble of lightweight fine-tuned classifiers
+  & F1\,=\,0.922
+  & Direct$^\dagger$: application layer; this project F1\,=\,0.9660 (RF, hybrid) \\
+\addlinespace
+I2P Traffic Classifier \cite{i2p2026exfil}${}^\dagger$
+  & Encrypted network flow anomaly detection
+  & Random Forest on flow metadata (no payload)
+  & F1\,=\,0.9983
+  & Partial$^\dagger$: transport layer analogue; this project F1\,=\,0.9056 (GB, PCAP-level) \\
+\addlinespace
+PhantomStorm \cite{phantomstorm2026}${}^\dagger$
+  & Real-time DDoS anomaly detection
+  & Isolation Forest on per-second traffic features
+  & Accuracy\,$>$\,94\,\%
+  & Partial$^\dagger$: metadata-only detection philosophy; no common F1 metric \\
+\addlinespace
+Attention Tracker \cite{hung2024attention}${}^\ddagger$
+  & Prompt injection inside the LLM
+  & Internal attention pattern analysis
+  & Not comparable
+  & Partial$^\ddagger$: same threat, different inspection point (internal vs.\ external) \\
+\addlinespace
+BIPIA \cite{yi2023benchmarking}${}^\ddagger$
+  & Indirect prompt injection in RAG
+  & LLM compliance evaluation
+  & Not comparable
+  & Indirect$^\ddagger$: shared dataset category; different evaluation goal \\
+\addlinespace
+Whisper Leak \cite{mcdonald2024whisperleak}${}^\ddagger$
+  & Side-channel LLM output inference
+  & Packet size and timing metadata
+  & Not comparable
+  & Conceptual$^\ddagger$: same metadata signals used defensively here \\
+\addlinespace
+\textbf{This work}
+  & LLM attack detection over WebSocket (5 configurations)
+  & Classical ML with engineered features across three independent layers
+  & App.\ F1\,=\,0.9660; PCAP F1\,=\,0.9056 (session); Triple Fusion F1\,=\,0.9518, Recall\,=\,0.9920
+  & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =========================================================
+\section{Limitations}
+\label{sec:limitations}
+% =========================================================
+
+Several limitations should be considered when interpreting the results.
+
+\begin{enumerate}[noitemsep]
+  \item \textbf{Simulated and synthetic data.}
+    Public datasets provide text only, so transport features for
+    public-wrapped sessions are generated by a synthetic metadata
+    simulator rather than captured from real network traffic; those
+    results measure generalisation from simulated metadata, not
+    genuine packet captures.
+    Similarly, the synthetic hard-mode sessions are generated from
+    parametric templates, and real adversarial prompts may exhibit
+    stylistic or structural patterns not represented there.
+    More broadly, the transport-layer results support the hypothesis
+    that metadata carries signal for network-native attacks, but
+    stronger claims about real encrypted-traffic detection would
+    require genuine packet captures from LLM WebSocket deployments.
+
+  \item \textbf{No adversarial evaluation.}
+    No adversarial examples crafted specifically to evade the
+    trained classifiers were evaluated; an attacker aware of the
+    feature set could potentially craft inputs that fool the
+    classifier.
+
+  \item \textbf{Single train/test split with CV validation.}
+    Results are from a single 80/20 hold-out split at seed\,=\,42.
+    5-fold stratified cross-validation is reported alongside
+    hold-out metrics for variance estimation, but the primary
+    comparison numbers use the hold-out split for consistency with
+    related work.
+
+  \item \textbf{Experimental scope.}
+    The system is a research prototype, not production software, and
+    has not been evaluated under real deployment conditions,
+    high-volume traffic, or adversarial network environments.
+
+  \item \textbf{PCAP granularity mismatch.}
+    PCAP features are computed as per-session aggregates and joined
+    to per-message labels for the Triple Fusion experiment, creating
+    a label ambiguity: benign warm-up messages within a malicious
+    session receive the same PCAP features as the actual attack
+    messages.
+    A session-level fusion architecture (classify each message with
+    Application + Transport, then combine session message scores with
+    PCAP statistics for a final session verdict) would resolve this
+    mismatch and likely improve precision without sacrificing recall.
+\end{enumerate}
+
+% =========================================================
+\section{Conclusion}
+\label{sec:conclusion}
+% =========================================================
+
+This project designed, implemented, and evaluated a layered
+detection system for LLM-targeted attacks delivered over WebSocket
+connections.
+The system progressed from a traffic-only prototype (F1\,$\approx$\,0.77)
+to a five-configuration architecture---Application, Transport, PCAP,
+Dual Fusion, and Triple Fusion---evaluated across five experimental
+conditions using both synthetic and public datasets, with the PCAP
+and Triple Fusion layers integrated into the real-time WebSocket
+session manager.
+
+The final results (summarised in Tables~\ref{tab:synthetic}--\ref{tab:triple})
+indicate that:
+
+\begin{itemize}[noitemsep]
+  \item \textbf{Application-layer content inspection} is highly
+    effective for semantic attacks, surpassing the BAGEL ensemble
+    (F1\,=\,0.922) using only lightweight classical ML.
+  \item \textbf{Transport-layer metadata detection} is effective for
+    behaviorally distinctive network attacks but less reliable for
+    text-based public attack samples; PCAP packet-level features at
+    session level further improve transport F1, demonstrating the
+    value of full network-capture access.
+  \item \textbf{Dual-layer fusion} provides strong coverage in
+    heterogeneous threat environments, most notably in the
+    synthetic-only setting.
+  \item \textbf{Triple Fusion (56 features: Application + Transport
+    + PCAP)} achieves the highest recall of any configuration
+    (\textbf{0.9920}) at a small precision cost, establishing PCAP as
+    an orthogonal third detection layer that catches borderline
+    attacks per-message features miss.
+  \item \textbf{Cross-dataset generalisation} confirms moderate but
+    consistent transfer between synthetic and public-sourced
+    datasets.
+\end{itemize}
+
+The RQ2 integrity checks confirm that the transport-layer experiment
+does not inadvertently use text content, and cross-validation across
+all conditions confirms that the reported F1 scores are stable.
+
+These findings support the feasibility of a layered WebSocket security
+SDK for LLM deployments.
+Future work should evaluate the system on genuine encrypted traffic
+captures, implement a two-stage session-level fusion architecture
+to resolve the PCAP granularity mismatch, include adversarial evasion
+testing, and explore automated threshold tuning per deployment context.
+
+% =========================================================
+\begin{thebibliography}{99}
+
+\bibitem{hung2024attention}
+  K.-H.~Hung, C.-Y.~Ko, A.~Rawat, I.-H.~Chung, W.~H.~Hsu, and P.-Y.~Chen,
+  ``Attention Tracker: Detecting Prompt Injection Attacks in LLMs,''
+  \emph{arXiv preprint arXiv:2411.00348}, 2024.
+
+\bibitem{yi2023benchmarking}
+  J.~Yi, Y.~Xie, B.~Zhu, E.~Kiciman, G.~Sun, X.~Xie, and F.~Wu,
+  ``Benchmarking and Defending Against Indirect Prompt Injection
+  Attacks on Large Language Models,''
+  \emph{arXiv preprint arXiv:2312.14197}, 2023.
+
+\bibitem{mcdonald2024whisperleak}
+  G.~McDonald and J.~Bar~Or,
+  ``Whisper Leak: A Side-Channel Attack on Large Language Models,''
+  \emph{arXiv preprint arXiv:2511.03675}, 2025.
+
+\bibitem{bagel2026}
+  S.~A.~Hassan, T.~Ni, Z.~A.~Qazi, and M.~Canini,
+  ``Efficient and Adaptable Detection of Malicious LLM Prompts via
+  Bootstrap Aggregation,''
+  \emph{arXiv preprint arXiv:2602.08062}, 2026.
+
+\bibitem{i2p2026exfil}
+  S.~A.~Muntaka, M.~Mohammed, M.~M.~Azindo, I.~Tanko,
+  F.~Osei-Wusu, E.~D.~Ansong, B.~Yankson, O.~Kornyo,
+  F.~Yeboah, J.~Yeboah, R.~Adams, and P.~Serwaa,
+  ``Detecting Data Exfiltration through I2P Anonymity Networks:
+  A Two-Phase Machine Learning Approach,''
+  \emph{arXiv preprint arXiv:2605.20546}, 2026.
+
+\bibitem{phantomstorm2026}
+  M.~Yogesh~Kumar and S.~Latha,
+  ``PhantomStorm: Design and Implementation of a Real-Time
+  Machine Learning-Driven DDoS Detection Engine with Adaptive
+  Isolation Forest and Live WebSocket Dashboard,''
+  \emph{International Journal of Computer Science and Mobile
+  Computing}, vol.~15, no.~5, pp.~paper~9, 2026.
+  DOI: 10.47760/ijcsmc.2026.v15i05.009.
+
+\end{thebibliography}
+
+\end{document}

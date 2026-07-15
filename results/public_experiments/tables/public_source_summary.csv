@@ -1,0 +1,3 @@
+source_dataset,source_file,total_samples,benign_samples,malicious_samples,unknown_samples,usable_samples,citation_placeholder
+deepset_prompt_injections,deepset_prompt_injections.csv,546,343,203,0,546,"@dataset{deepset2023, title={Prompt Injections Dataset}, author={deepset GmbH}, year={2023}, publisher={Hugging Face}, u"
+livepi_or_indirect_agent_prompt_injection,indirect_prompt_injection.csv,4942,2493,2449,0,4942,"@misc{livepi2024, title={LivePI / Indirect Agent Prompt Injection Dataset}, author={various}, year={2024}}"
